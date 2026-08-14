@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bambu Lab A1 / P2S 耗材與列印參數查詢系統</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    .badge-hardened { background-color: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .badge-p2s { background-color: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+    .badge-all { background-color: #d1fae5; color: #065f46; border: 1px solid #10b981; }
+    mark { background-color: #fef08a; color: inherit; border-radius: 2px; padding: 0 1px; }
+    .star-btn { transition: transform .12s ease; }
+    .star-btn:hover { transform: scale(1.2); }
+    .modal-backdrop { background-color: rgba(15,23,42,.55); }
+    ::-webkit-scrollbar { height: 8px; width: 8px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .fade-in { animation: fadeIn .15s ease-out; }
+    @keyframes fadeIn { from { opacity:0; transform: translateY(4px);} to {opacity:1; transform: translateY(0);} }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen p-4 md:p-8">
+
+<div class="max-w-7xl mx-auto">
+    <!-- 頁頭 -->
+    <header class="mb-6 text-center md:text-left">
+        <h1 class="text-3xl font-bold text-slate-900 mb-2">Bambu Lab 耗材與機型查詢系統</h1>
+        <p class="text-slate-600">比對 A1 與 P2S 適用耗材、列印溫度、噴嘴需求與應用場景，並可查看乾燥設定、密度等延伸資訊</p>
+    </header>
+
+    <!-- 統計卡 -->
+    <div id="statCards" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"></div>
+
+    <!-- 控制與篩選區 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-6 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">關鍵字搜尋</label>
+                <input type="text" id="searchInput" placeholder="搜尋耗材名稱、應用場景或噴嘴需求 (如: 車用, 齒輪, 硬化鋼)..."
+                    class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none transition">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">適用機型</label>
+                <select id="machineFilter" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    <option value="all">全部機型 (A1 & P2S)</option>
+                    <option value="a1">A1 適用 (含更換噴嘴)</option>
+                    <option value="p2s_only">僅限 P2S (需封閉機艙)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">耗材類別</label>
+                <select id="categoryFilter" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    <option value="all">全部分類</option>
+                    <option value="PLA">通用外觀級 (PLA)</option>
+                    <option value="PETG_TPU">高韌性/彈性級 (PETG/TPU)</option>
+                    <option value="ABS_ASA">耐熱/抗UV級 (ABS/ASA)</option>
+                    <option value="CF_GF">複合碳纖/玻纖級 (CF/GF)</option>
+                    <option value="SUPPORT">專用支撐/水溶系列</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
+            <div class="md:col-span-2 flex items-center gap-4">
+                <label class="flex items-center gap-2 text-sm text-slate-600 select-none cursor-pointer">
+                    <input type="checkbox" id="favOnly" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                    只看已收藏 ⭐
+                </label>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">排序方式</label>
+                <select id="sortSelect" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    <option value="default">預設順序</option>
+                    <option value="priceAsc">參考價格：低 → 高</option>
+                    <option value="priceDesc">參考價格：高 → 低</option>
+                    <option value="tempAsc">噴嘴溫度：低 → 高</option>
+                    <option value="nameAsc">名稱 (A-Z)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">顯示模式</label>
+                <div class="flex rounded-lg border border-slate-300 overflow-hidden">
+                    <button id="viewTableBtn" class="flex-1 px-3 py-2 text-sm font-medium bg-emerald-600 text-white">表格</button>
+                    <button id="viewCardBtn" class="flex-1 px-3 py-2 text-sm font-medium bg-white text-slate-600 hover:bg-slate-50">卡片</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap justify-between items-center gap-2 text-sm text-slate-500">
+            <span>共找到 <strong id="resultCount" class="text-emerald-600">0</strong> 項符合條件的耗材　·　已選 <strong id="compareCount" class="text-sky-600">0</strong>/3 項比較</span>
+            <div class="flex gap-3 items-center">
+                <button id="exportBtn" class="text-xs text-slate-500 hover:text-emerald-600 underline">匯出目前結果 (CSV)</button>
+                <button id="resetBtn" class="text-xs text-slate-400 hover:text-slate-600 underline">重置篩選</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 表格檢視 -->
+    <div id="tableView" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="p-4 w-10"></th>
+                        <th class="p-4 w-10"></th>
+                        <th class="p-4">耗材名稱</th>
+                        <th class="p-4">分類</th>
+                        <th class="p-4">參考價格 (TWD)</th>
+                        <th class="p-4">噴嘴 / 熱床溫度</th>
+                        <th class="p-4">噴嘴材質需求</th>
+                        <th class="p-4">機型相容性</th>
+                        <th class="p-4 min-w-[200px]">典型應用場景</th>
+                        <th class="p-4">詳情</th>
+                    </tr>
+                </thead>
+                <tbody id="materialsTable" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 卡片檢視 -->
+    <div id="cardView" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+    <!-- 頁尾硬體提醒 -->
+    <footer class="mt-8 space-y-4">
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">
+            <h4 class="font-bold text-amber-900 mb-1">💡 硬體選購與使用注意事項：</h4>
+            <ul class="list-disc list-inside space-y-1 ml-2">
+                <li><strong>A1 機型說明：</strong> 預設搭載 0.4mm 不鏽鋼噴嘴。若欲列印含碳纖 (CF)、夜光 (Glow)、大理石 (Marble) 等磨蝕性耗材，<strong>務必另購原廠硬化鋼噴嘴</strong>。</li>
+                <li><strong>P2S 機型說明：</strong> 出廠即標配硬化鋼擠出組件與噴嘴，且具備保溫艙體，可直接列印全系列工程塑膠。</li>
+                <li><strong>AMS 限制：</strong> 一般軟質 TPU（如 95A）禁止使用 AMS 自動進料，請由外部單獨掛架餵料；標註「TPU for AMS」才可使用 AMS。</li>
+                <li><strong>乾燥提醒：</strong> 表中乾燥溫度／時間為參考值，實際仍以耗材包裝或 Bambu Studio 內建參數為準；耗材開封後建議使用密封盒＋乾燥劑保存。</li>
+            </ul>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600">
+            <h4 class="font-bold text-slate-800 mb-2">🔗 延伸資訊查詢（Bambu Lab 官方 Wiki）</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <a href="https://wiki.bambulab.com/en/home" target="_blank" rel="noopener" class="text-emerald-700 hover:underline">Bambu Lab Wiki 首頁</a>
+                <a href="https://wiki.bambulab.com/en/general/filament-guide-material-table" target="_blank" rel="noopener" class="text-emerald-700 hover:underline">耗材／噴嘴／AMS 相容性參數總表</a>
+                <a href="https://wiki.bambulab.com/en/filament-acc/filament" target="_blank" rel="noopener" class="text-emerald-700 hover:underline">耗材與配件總覽</a>
+                <a href="https://wiki.bambulab.com/en/filament/beginner" target="_blank" rel="noopener" class="text-emerald-700 hover:underline">新手耗材使用指南</a>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<!-- 詳情 Modal -->
+<div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto fade-in">
+        <div id="detailModalContent" class="p-6"></div>
+    </div>
+</div>
+
+<!-- 比較 Modal -->
+<div id="compareModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-y-auto fade-in">
+        <div id="compareModalContent" class="p-6"></div>
+    </div>
+</div>
+
+<!-- 比較浮動列 -->
+<div id="compareBar" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white rounded-full shadow-lg px-5 py-3 flex items-center gap-4 text-sm z-40">
+    <span id="compareBarText">已選 0 項</span>
+    <button id="openCompareBtn" class="bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 rounded-full font-semibold">開始比較</button>
+    <button id="clearCompareBtn" class="text-slate-300 hover:text-white underline">清除</button>
+</div>
+
+<script>
+const WIKI_LINKS = {
+    PLA: "https://wiki.bambulab.com/en/filament/pla",
+    PETG_TPU: "https://wiki.bambulab.com/en/general/filament-guide-material-table",
+    ABS_ASA: "https://wiki.bambulab.com/en/general/filament-guide-material-table",
+    CF_GF: "https://wiki.bambulab.com/en/general/filament-guide-material-table",
+    SUPPORT: "https://wiki.bambulab.com/en/filament/support"
+};
+
+const materialsData = [
+    { name: "PLA Basic", category: "PLA", price: "$380 - $480", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.24 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤300 mm/s（依機型）", apps: "概念原型、日常用品、玩具、桌上收納盒、教具。", tip: "一般開封即可列印；若吸濕出現斷層或牽絲，乾燥後再印即可改善。" },
+    { name: "PLA Matte (消光)", category: "PLA", price: "$380 - $480", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.24 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤300 mm/s", apps: "建築模型、消光質感飾品、減少層紋視覺感之設計件。", tip: "消光劑會略降表面光滑度，牆厚與支撐面建議適度增加以維持強度。" },
+    { name: "PLA Silk / 多色漸變", category: "PLA", price: "$450 - $520", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.23 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤150 mm/s", apps: "金屬光澤擺件、藝術雕塑、節慶裝飾。", tip: "光澤面對速度敏感，建議降速並拉高溫度 5-10°C 以維持絲滑光澤。" },
+    { name: "PLA Metal / Sparkle", category: "PLA", price: "$450 - $550", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.28 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤150 mm/s", apps: "仿金屬質感外殼、閃粉效果禮品、個性化飾品。", tip: "含金屬/閃粉填料，長時間大量列印下建議定期檢查噴嘴磨損。" },
+    { name: "PLA Marble / Galaxy", category: "PLA", price: "$480 - $550", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "建議硬化鋼", hardenedRequired: true, p2sOnly: false, density: "1.28 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤150 mm/s", apps: "仿大理石雕塑、星空質感模型、高級質感家居外飾。", tip: "含礦物顆粒具中度磨蝕性，長期列印建議搭配硬化鋼噴嘴延長壽命。" },
+    { name: "PLA Glow (夜光)", category: "PLA", price: "$500 - $620", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: false, density: "1.30 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤150 mm/s", apps: "暗處發光玩具、夜間緊急標示、派對道具。", tip: "蓄光劑磨蝕性高，一般不鏽鋼噴嘴長時間列印會加速磨損甚至孔徑變形。" },
+    { name: "PLA Aero (發泡)", category: "PLA", price: "$600 - $700", nozzleTemp: "200-240°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "0.85 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤200 mm/s", apps: "極輕量化需求：航模（遙控飛機）、無人機機架。", tip: "列印時會發泡膨脹，實際外觀尺寸略大於模型，設計時需預留公差。" },
+
+    { name: "PETG Basic / HF", category: "PETG_TPU", price: "$380 - $500", nozzleTemp: "230-260°C", bedTemp: "60-80°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.27 g/cm³", dryTemp: "65-75°C", dryTime: "8 小時", maxSpeed: "≤250 mm/s（HF）", apps: "戶外夾具、水杯水壺、機能性支架、高速列印結構件。", tip: "與 PLA 支撐材不相容，需與底板黏著劑同色系耗材測試附著力。" },
+    { name: "PETG Translucent", category: "PETG_TPU", price: "$420 - $500", nozzleTemp: "230-260°C", bedTemp: "60-80°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.27 g/cm³", dryTemp: "65-75°C", dryTime: "8 小時", maxSpeed: "≤200 mm/s", apps: "半透明燈罩、液體容器、透明保護蓋。", tip: "壁厚均勻與慢速列印可提升透光度與表面光澤。" },
+    { name: "TPU 95A / 95A HF", category: "PETG_TPU", price: "$900 - $1,100", nozzleTemp: "220-240°C", bedTemp: "30-50°C", nozzleType: "不鏽鋼即可 (限外掛)", hardenedRequired: false, p2sOnly: false, density: "1.21 g/cm³", dryTemp: "60-70°C", dryTime: "8-12 小時", maxSpeed: "≤50 mm/s（外掛餵料）", apps: "軟質手機殼、密封墊圈、防震腳墊（不適用 AMS）。", tip: "禁止放入一般 AMS，須外掛單獨進料架並降低回抽速度避免打結。" },
+    { name: "TPU for AMS", category: "PETG_TPU", price: "$1,000 - $1,200", nozzleTemp: "220-240°C", bedTemp: "30-50°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.22 g/cm³", dryTemp: "60-70°C", dryTime: "8-12 小時", maxSpeed: "≤100 mm/s", apps: "可透過 AMS 自動供料的彈性件、雙色複合彈性零件。", tip: "硬度經強化調整才可通過 AMS 導管，選購時務必確認包裝標示「for AMS」。" },
+
+    { name: "ABS", category: "ABS_ASA", price: "$380 - $500", nozzleTemp: "240-270°C", bedTemp: "90-100°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: true, density: "1.05 g/cm³", dryTemp: "70-80°C", dryTime: "8 小時", maxSpeed: "≤250 mm/s", apps: "電器產品外殼、需丙酮拋光模型、耐衝擊組件。", tip: "翹曲風險高，務必於全罩機艙搭配保溫列印，開放式機型不建議使用。" },
+    { name: "ASA", category: "ABS_ASA", price: "$450 - $550", nozzleTemp: "240-270°C", bedTemp: "90-100°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: true, density: "1.07 g/cm³", dryTemp: "70-80°C", dryTime: "8 小時", maxSpeed: "≤250 mm/s", apps: "戶外長效組件：車用外飾件、花園設備、監視器外殼。", tip: "抗UV與耐候性優於ABS，適合長期日曬戶外零件。" },
+    { name: "ASA-Aero (發泡)", category: "ABS_ASA", price: "$650 - $750", nozzleTemp: "240-260°C", bedTemp: "90-100°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: true, density: "0.90 g/cm³", dryTemp: "70-80°C", dryTime: "8 小時", maxSpeed: "≤200 mm/s", apps: "耐候極輕量化戶外航模、航太工程組件。", tip: "兼具ASA耐候性與發泡輕量化，仍須全罩保溫機艙列印。" },
+
+    { name: "PLA-CF", category: "CF_GF", price: "$550 - $650", nozzleTemp: "210-240°C", bedTemp: "35-65°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: false, density: "1.30 g/cm³", dryTemp: "50-60°C", dryTime: "8 小時", maxSpeed: "≤250 mm/s", apps: "無層紋高質感展示件、高剛性無人機支架、治具。", tip: "碳纖磨蝕性強，未使用硬化鋼噴嘴長期列印會快速擴孔影響精度。" },
+    { name: "PETG-CF", category: "CF_GF", price: "$550 - $650", nozzleTemp: "240-270°C", bedTemp: "65-80°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: false, density: "1.30 g/cm³", dryTemp: "70-80°C", dryTime: "8 小時", maxSpeed: "≤200 mm/s", apps: "戶外高強度連桿、自行車零配件、相機擴充架。", tip: "剛性與耐候性兼具，適合替代部分金屬結構件。" },
+    { name: "PAHT-CF (高溫尼龍碳纖)", category: "CF_GF", price: "$1,600 - $1,900", nozzleTemp: "260-290°C", bedTemp: "80-100°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: true, density: "1.30 g/cm³", dryTemp: "80-90°C", dryTime: "12 小時", maxSpeed: "≤150 mm/s", apps: "機械齒輪、高承重夾具、耐溫車用引擎室零件。", tip: "尼龍系極易吸濕，開封後應立即密封並搭配乾燥盒保存，否則易斷絲。" },
+    { name: "PET-CF / PA6-CF", category: "CF_GF", price: "$1,600 - $2,000", nozzleTemp: "260-300°C", bedTemp: "80-100°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: true, density: "1.35 g/cm³", dryTemp: "80-90°C", dryTime: "12 小時", maxSpeed: "≤150 mm/s", apps: "工業級結構件、代替金屬的強韌機械零件。", tip: "高溫列印需搭配封閉艙體維持環境穩定，避免層間開裂。" },
+    { name: "PPA-CF / PPA-GF", category: "CF_GF", price: "$2,200 - $2,800", nozzleTemp: "280-320°C", bedTemp: "100-110°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: true, density: "1.40 g/cm³", dryTemp: "90-110°C", dryTime: "12 小時以上", maxSpeed: "≤100 mm/s", apps: "超高剛性、耐極端化學腐蝕與高溫的特種工程件。", tip: "乾燥溫度較高，建議使用熱床加蓋或烘箱乾燥，一般乾燥盒可能不足。" },
+    { name: "PPS-CF", category: "CF_GF", price: "$3,000 - $3,500", nozzleTemp: "300-330°C", bedTemp: "100-110°C", nozzleType: "必須硬化鋼", hardenedRequired: true, p2sOnly: true, density: "1.55 g/cm³", dryTemp: "120-140°C", dryTime: "12 小時以上", maxSpeed: "≤100 mm/s", apps: "具備阻燃、耐強酸鹼及極限耐熱（>200°C）的航太/工業件。", tip: "乾燥溫度已超過一般消費級乾燥盒上限，需使用可調高溫烘箱處理。" },
+
+    { name: "Support for PLA / PETG", category: "SUPPORT", price: "$900 - $1,200", nozzleTemp: "190-230°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.20 g/cm³", dryTemp: "45-55°C", dryTime: "8 小時", maxSpeed: "≤200 mm/s", apps: "PLA/PETG 模型專用支撐介面，易剝離平整底面。", tip: "僅設計用於配合對應主材質，混用其他材質可能導致支撐無法乾淨撕除。" },
+    { name: "Support for ABS / PA", category: "SUPPORT", price: "$1,000 - $1,300", nozzleTemp: "240-270°C", bedTemp: "80-100°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: true, density: "1.10 g/cm³", dryTemp: "70-80°C", dryTime: "8 小時", maxSpeed: "≤150 mm/s", apps: "高溫工程塑膠專用支撐介面，撕離不留痕跡。", tip: "需與高溫主材質搭配封閉機艙列印，效果最佳。" },
+    { name: "PVA (水溶性)", category: "SUPPORT", price: "$1,000 - $1,400", nozzleTemp: "190-220°C", bedTemp: "35-65°C", nozzleType: "不鏽鋼即可", hardenedRequired: false, p2sOnly: false, density: "1.23 g/cm³", dryTemp: "45-55°C", dryTime: "4-6 小時", maxSpeed: "≤100 mm/s", apps: "複雜內腔、無法人工拆卸支撐的模型，泡水即可完全溶解。", tip: "對濕度極度敏感，不建議搭配 AMS Lite 開放式進料，開封後應儘速用完並密封保存。" }
+];
+
+// ---------- 狀態 ----------
+const state = {
+    view: 'table',
+    sort: 'default',
+    favOnly: false,
+    favorites: new Set(JSON.parse(localStorage.getItem('bambuFavorites') || '[]')),
+    compareSet: new Set()
+};
+
+// ---------- DOM ----------
+const searchInput = document.getElementById('searchInput');
+const machineFilter = document.getElementById('machineFilter');
+const categoryFilter = document.getElementById('categoryFilter');
+const sortSelect = document.getElementById('sortSelect');
+const favOnly = document.getElementById('favOnly');
+const materialsTable = document.getElementById('materialsTable');
+const cardView = document.getElementById('cardView');
+const tableView = document.getElementById('tableView');
+const resultCount = document.getElementById('resultCount');
+const compareCount = document.getElementById('compareCount');
+const resetBtn = document.getElementById('resetBtn');
+const exportBtn = document.getElementById('exportBtn');
+const viewTableBtn = document.getElementById('viewTableBtn');
+const viewCardBtn = document.getElementById('viewCardBtn');
+const statCards = document.getElementById('statCards');
+const detailModal = document.getElementById('detailModal');
+const detailModalContent = document.getElementById('detailModalContent');
+const compareModal = document.getElementById('compareModal');
+const compareModalContent = document.getElementById('compareModalContent');
+const compareBar = document.getElementById('compareBar');
+const compareBarText = document.getElementById('compareBarText');
+const openCompareBtn = document.getElementById('openCompareBtn');
+const clearCompareBtn = document.getElementById('clearCompareBtn');
+
+// ---------- 工具 ----------
+function parseFirstNumber(str) {
+    const m = String(str).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : 0;
+}
+function renderCategoryName(cat) {
+    const map = { PLA: 'PLA系列', PETG_TPU: 'PETG / TPU', ABS_ASA: 'ABS / ASA', CF_GF: '碳纖 / 玻纖', SUPPORT: '支撐 / 水溶' };
+    return map[cat] || cat;
+}
+function highlight(text, query) {
+    if (!query) return text;
+    const idx = text.toLowerCase().indexOf(query.toLowerCase());
+    if (idx === -1) return text;
+    return text.slice(0, idx) + '<mark>' + text.slice(idx, idx + query.length) + '</mark>' + text.slice(idx + query.length);
+}
+function saveFavorites() {
+    localStorage.setItem('bambuFavorites', JSON.stringify([...state.favorites]));
+}
+function toggleFavorite(name) {
+    state.favorites.has(name) ? state.favorites.delete(name) : state.favorites.add(name);
+    saveFavorites();
+    filterMaterials();
+}
+function toggleCompare(name) {
+    if (state.compareSet.has(name)) {
+        state.compareSet.delete(name);
+    } else {
+        if (state.compareSet.size >= 3) { alert('最多同時比較 3 項耗材，請先移除一項再新增。'); return; }
+        state.compareSet.add(name);
+    }
+    updateCompareBar();
+    filterMaterials();
+}
+
+// ---------- 統計卡 ----------
+function renderStatCards() {
+    const total = materialsData.length;
+    const a1Ready = materialsData.filter(m => !m.p2sOnly && !m.hardenedRequired).length;
+    const hardened = materialsData.filter(m => m.hardenedRequired).length;
+    const p2sOnly = materialsData.filter(m => m.p2sOnly).length;
+    const cards = [
+        { label: '耗材總數', value: total, color: 'text-slate-800' },
+        { label: 'A1 免改裝可印', value: a1Ready, color: 'text-emerald-600' },
+        { label: '需硬化鋼噴嘴', value: hardened, color: 'text-amber-600' },
+        { label: '僅限 P2S', value: p2sOnly, color: 'text-red-600' }
+    ];
+    statCards.innerHTML = cards.map(c => `
+        <div class="bg-white border border-slate-200 rounded-xl p-4 text-center">
+            <div class="text-2xl font-bold ${c.color}">${c.value}</div>
+            <div class="text-xs text-slate-500 mt-1">${c.label}</div>
+        </div>`).join('');
+}
+
+// ---------- 篩選 / 排序 ----------
+function filterMaterials() {
+    const query = searchInput.value.toLowerCase().trim();
+    const selectedMachine = machineFilter.value;
+    const selectedCategory = categoryFilter.value;
+    state.favOnly = favOnly.checked;
+
+    let filtered = materialsData.filter(item => {
+        const matchQuery = item.name.toLowerCase().includes(query) ||
+                            item.apps.toLowerCase().includes(query) ||
+                            item.nozzleType.toLowerCase().includes(query);
+
+        let matchMachine = true;
+        if (selectedMachine === 'a1') matchMachine = !item.p2sOnly;
+        else if (selectedMachine === 'p2s_only') matchMachine = item.p2sOnly;
+
+        let matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
+        let matchFav = !state.favOnly || state.favorites.has(item.name);
+
+        return matchQuery && matchMachine && matchCategory && matchFav;
+    });
+
+    filtered = sortData(filtered);
+
+    resultCount.textContent = filtered.length;
+    if (state.view === 'table') { renderTable(filtered, query); cardView.classList.add('hidden'); tableView.classList.remove('hidden'); }
+    else { renderCards(filtered, query); tableView.classList.add('hidden'); cardView.classList.remove('hidden'); }
+}
+
+function sortData(data) {
+    const arr = [...data];
+    switch (state.sort) {
+        case 'priceAsc': return arr.sort((a, b) => parseFirstNumber(a.price) - parseFirstNumber(b.price));
+        case 'priceDesc': return arr.sort((a, b) => parseFirstNumber(b.price) - parseFirstNumber(a.price));
+        case 'tempAsc': return arr.sort((a, b) => parseFirstNumber(a.nozzleTemp) - parseFirstNumber(b.nozzleTemp));
+        case 'nameAsc': return arr.sort((a, b) => a.name.localeCompare(b.name));
+        default: return arr;
+    }
+}
+
+// ---------- 表格檢視 ----------
+function renderTable(data, query) {
+    materialsTable.innerHTML = '';
+    if (data.length === 0) {
+        materialsTable.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400">沒有找到符合條件的耗材資訊</td></tr>`;
+        return;
+    }
+    data.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-50 transition";
+        const isFav = state.favorites.has(item.name);
+        const isCompared = state.compareSet.has(item.name);
+        const machineBadge = item.p2sOnly
+            ? `<span class="px-2 py-1 text-xs rounded font-medium badge-p2s">僅限 P2S</span>`
+            : `<span class="px-2 py-1 text-xs rounded font-medium badge-all">A1 / P2S 均可</span>`;
+        const nozzleBadge = item.hardenedRequired
+            ? `<span class="px-2 py-1 text-xs rounded font-medium badge-hardened">${item.nozzleType}</span>`
+            : `<span class="text-slate-600">${item.nozzleType}</span>`;
+
+        tr.innerHTML = `
+            <td class="p-4"><input type="checkbox" data-compare="${item.name}" ${isCompared ? 'checked' : ''} class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+            <td class="p-4"><button data-fav="${item.name}" class="star-btn text-lg ${isFav ? 'text-amber-400' : 'text-slate-300'}">★</button></td>
+            <td class="p-4 font-semibold text-slate-900">${highlight(item.name, query)}</td>
+            <td class="p-4"><span class="bg-slate-100 text-slate-600 text-xs px-2 py-1 rounded">${renderCategoryName(item.category)}</span></td>
+            <td class="p-4 font-mono text-emerald-600 font-medium">${item.price}</td>
+            <td class="p-4">
+                <div class="text-xs">噴嘴: <span class="font-medium">${item.nozzleTemp}</span></div>
+                <div class="text-xs text-slate-500">熱床: <span class="font-medium">${item.bedTemp}</span></div>
+            </td>
+            <td class="p-4">${nozzleBadge}</td>
+            <td class="p-4">${machineBadge}</td>
+            <td class="p-4 text-slate-600 leading-relaxed">${highlight(item.apps, query)}</td>
+            <td class="p-4"><button data-detail="${item.name}" class="text-xs font-semibold text-sky-600 hover:text-sky-800 underline">查看詳情</button></td>
+        `;
+        materialsTable.appendChild(tr);
+    });
+    bindRowEvents();
+}
+
+// ---------- 卡片檢視 ----------
+function renderCards(data, query) {
+    cardView.innerHTML = '';
+    if (data.length === 0) {
+        cardView.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400 bg-white rounded-xl border border-slate-200">沒有找到符合條件的耗材資訊</div>`;
+        return;
+    }
+    data.forEach(item => {
+        const isFav = state.favorites.has(item.name);
+        const isCompared = state.compareSet.has(item.name);
+        const machineBadge = item.p2sOnly
+            ? `<span class="px-2 py-1 text-xs rounded font-medium badge-p2s">僅限 P2S</span>`
+            : `<span class="px-2 py-1 text-xs rounded font-medium badge-all">A1 / P2S 均可</span>`;
+        const nozzleBadge = item.hardenedRequired
+            ? `<span class="px-2 py-1 text-xs rounded font-medium badge-hardened">${item.nozzleType}</span>`
+            : `<span class="text-slate-600 text-xs">${item.nozzleType}</span>`;
+        const card = document.createElement('div');
+        card.className = "bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-2 hover:shadow-md transition";
+        card.innerHTML = `
+            <div class="flex justify-between items-start">
+                <h3 class="font-semibold text-slate-900">${highlight(item.name, query)}</h3>
+                <button data-fav="${item.name}" class="star-btn text-lg ${isFav ? 'text-amber-400' : 'text-slate-300'}">★</button>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+                <span class="bg-slate-100 text-slate-600 text-xs px-2 py-1 rounded">${renderCategoryName(item.category)}</span>
+                ${machineBadge}
+                ${nozzleBadge}
+            </div>
+            <div class="font-mono text-emerald-600 font-medium text-sm">${item.price}</div>
+            <div class="text-xs text-slate-500">噴嘴 ${item.nozzleTemp}　熱床 ${item.bedTemp}</div>
+            <p class="text-sm text-slate-600 leading-relaxed flex-1">${highlight(item.apps, query)}</p>
+            <div class="flex justify-between items-center pt-2 border-t border-slate-100">
+                <label class="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
+                    <input type="checkbox" data-compare="${item.name}" ${isCompared ? 'checked' : ''} class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                    加入比較
+                </label>
+                <button data-detail="${item.name}" class="text-xs font-semibold text-sky-600 hover:text-sky-800 underline">查看詳情</button>
+            </div>
+        `;
+        cardView.appendChild(card);
+    });
+    bindRowEvents();
+}
+
+function bindRowEvents() {
+    document.querySelectorAll('[data-fav]').forEach(btn => btn.addEventListener('click', () => toggleFavorite(btn.dataset.fav)));
+    document.querySelectorAll('[data-compare]').forEach(chk => chk.addEventListener('change', () => toggleCompare(chk.dataset.compare)));
+    document.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => openDetail(btn.dataset.detail)));
+}
+
+// ---------- 詳情 Modal ----------
+function openDetail(name) {
+    const item = materialsData.find(m => m.name === name);
+    if (!item) return;
+    const isFav = state.favorites.has(item.name);
+    detailModalContent.innerHTML = `
+        <div class="flex justify-between items-start mb-4">
+            <div>
+                <span class="bg-slate-100 text-slate-600 text-xs px-2 py-1 rounded">${renderCategoryName(item.category)}</span>
+                <h2 class="text-2xl font-bold text-slate-900 mt-2">${item.name}</h2>
+            </div>
+            <button id="closeDetailBtn" class="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-sm mb-4">
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">參考價格</div><div class="font-mono text-emerald-600 font-semibold">${item.price}</div></div>
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">密度</div><div class="font-medium">${item.density}</div></div>
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">噴嘴溫度</div><div class="font-medium">${item.nozzleTemp}</div></div>
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">熱床溫度</div><div class="font-medium">${item.bedTemp}</div></div>
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">乾燥設定</div><div class="font-medium">${item.dryTemp} / ${item.dryTime}</div></div>
+            <div class="bg-slate-50 rounded-lg p-3"><div class="text-xs text-slate-500 mb-1">建議列印速度</div><div class="font-medium">${item.maxSpeed}</div></div>
+        </div>
+        <div class="mb-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase mb-1">噴嘴 / 機型需求</div>
+            <div class="flex gap-2 flex-wrap">
+                ${item.hardenedRequired ? `<span class="px-2 py-1 text-xs rounded font-medium badge-hardened">${item.nozzleType}</span>` : `<span class="px-2 py-1 text-xs rounded bg-slate-100 text-slate-600">${item.nozzleType}</span>`}
+                ${item.p2sOnly ? `<span class="px-2 py-1 text-xs rounded font-medium badge-p2s">僅限 P2S</span>` : `<span class="px-2 py-1 text-xs rounded font-medium badge-all">A1 / P2S 均可</span>`}
+            </div>
+        </div>
+        <div class="mb-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase mb-1">典型應用場景</div>
+            <p class="text-sm text-slate-700 leading-relaxed">${item.apps}</p>
+        </div>
+        <div class="mb-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase mb-1">使用小提醒</div>
+            <p class="text-sm text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 rounded-lg p-3">${item.tip}</p>
+        </div>
+        <div class="flex justify-between items-center pt-3 border-t border-slate-100">
+            <button id="detailFavBtn" class="text-sm font-medium ${isFav ? 'text-amber-500' : 'text-slate-400'} hover:text-amber-500">${isFav ? '★ 已收藏' : '☆ 加入收藏'}</button>
+            <a href="${WIKI_LINKS[item.category]}" target="_blank" rel="noopener" class="text-sm font-semibold text-sky-600 hover:text-sky-800 underline">在 Bambu Lab Wiki 查看更多 ↗</a>
+        </div>
+    `;
+    detailModal.classList.remove('hidden');
+    detailModal.classList.add('flex');
+    document.getElementById('closeDetailBtn').addEventListener('click', closeDetail);
+    document.getElementById('detailFavBtn').addEventListener('click', () => { toggleFavorite(item.name); openDetail(item.name); });
+}
+function closeDetail() { detailModal.classList.add('hidden'); detailModal.classList.remove('flex'); }
+detailModal.addEventListener('click', e => { if (e.target === detailModal) closeDetail(); });
+
+// ---------- 比較 ----------
+function updateCompareBar() {
+    const n = state.compareSet.size;
+    compareCount.textContent = n;
+    compareBarText.textContent = `已選 ${n} 項`;
+    compareBar.classList.toggle('hidden', n < 2);
+}
+function openCompare() {
+    const items = [...state.compareSet].map(name => materialsData.find(m => m.name === name)).filter(Boolean);
+    if (items.length < 2) return;
+    const rows = [
+        ['分類', i => renderCategoryName(i.category)],
+        ['參考價格', i => i.price],
+        ['噴嘴溫度', i => i.nozzleTemp],
+        ['熱床溫度', i => i.bedTemp],
+        ['乾燥設定', i => `${i.dryTemp} / ${i.dryTime}`],
+        ['密度', i => i.density],
+        ['建議列印速度', i => i.maxSpeed],
+        ['噴嘴需求', i => i.nozzleType],
+        ['機型相容性', i => i.p2sOnly ? '僅限 P2S' : 'A1 / P2S 均可'],
+        ['典型應用', i => i.apps]
+    ];
+    compareModalContent.innerHTML = `
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-bold text-slate-900">耗材比較</h2>
+            <button id="closeCompareBtn" class="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-200">
+                        <th class="p-2 text-left text-xs text-slate-500 uppercase w-32">項目</th>
+                        ${items.map(i => `<th class="p-2 text-left font-semibold text-slate-900">${i.name}</th>`).join('')}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    ${rows.map(([label, fn]) => `
+                        <tr>
+                            <td class="p-2 text-xs font-semibold text-slate-500 align-top">${label}</td>
+                            ${items.map(i => `<td class="p-2 text-slate-700 align-top">${fn(i)}</td>`).join('')}
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+    compareModal.classList.remove('hidden');
+    compareModal.classList.add('flex');
+    document.getElementById('closeCompareBtn').addEventListener('click', closeCompare);
+}
+function closeCompare() { compareModal.classList.add('hidden'); compareModal.classList.remove('flex'); }
+compareModal.addEventListener('click', e => { if (e.target === compareModal) closeCompare(); });
+
+// ---------- CSV 匯出 ----------
+function exportCSV() {
+    const query = searchInput.value.toLowerCase().trim();
+    const selectedMachine = machineFilter.value;
+    const selectedCategory = categoryFilter.value;
+    let filtered = materialsData.filter(item => {
+        const matchQuery = item.name.toLowerCase().includes(query) || item.apps.toLowerCase().includes(query) || item.nozzleType.toLowerCase().includes(query);
+        let matchMachine = true;
+        if (selectedMachine === 'a1') matchMachine = !item.p2sOnly;
+        else if (selectedMachine === 'p2s_only') matchMachine = item.p2sOnly;
+        let matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
+        let matchFav = !favOnly.checked || state.favorites.has(item.name);
+        return matchQuery && matchMachine && matchCategory && matchFav;
+    });
+    filtered = sortData(filtered);
+
+    const header = ['名稱','分類','參考價格','噴嘴溫度','熱床溫度','乾燥溫度','乾燥時間','密度','建議列印速度','噴嘴需求','機型相容性','典型應用'];
+    const rows = filtered.map(i => [
+        i.name, renderCategoryName(i.category), i.price, i.nozzleTemp, i.bedTemp, i.dryTemp, i.dryTime, i.density, i.maxSpeed,
+        i.nozzleType, i.p2sOnly ? '僅限 P2S' : 'A1 / P2S 均可', i.apps
+    ]);
+    const csv = [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bambu_filament_list.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// ---------- 事件綁定 ----------
+searchInput.addEventListener('input', filterMaterials);
+machineFilter.addEventListener('change', filterMaterials);
+categoryFilter.addEventListener('change', filterMaterials);
+sortSelect.addEventListener('change', () => { state.sort = sortSelect.value; filterMaterials(); });
+favOnly.addEventListener('change', filterMaterials);
+exportBtn.addEventListener('click', exportCSV);
+
+viewTableBtn.addEventListener('click', () => {
+    state.view = 'table';
+    viewTableBtn.className = "flex-1 px-3 py-2 text-sm font-medium bg-emerald-600 text-white";
+    viewCardBtn.className = "flex-1 px-3 py-2 text-sm font-medium bg-white text-slate-600 hover:bg-slate-50";
+    filterMaterials();
+});
+viewCardBtn.addEventListener('click', () => {
+    state.view = 'card';
+    viewCardBtn.className = "flex-1 px-3 py-2 text-sm font-medium bg-emerald-600 text-white";
+    viewTableBtn.className = "flex-1 px-3 py-2 text-sm font-medium bg-white text-slate-600 hover:bg-slate-50";
+    filterMaterials();
+});
+
+openCompareBtn.addEventListener('click', openCompare);
+clearCompareBtn.addEventListener('click', () => { state.compareSet.clear(); updateCompareBar(); filterMaterials(); });
+
+resetBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    machineFilter.value = 'all';
+    categoryFilter.value = 'all';
+    sortSelect.value = 'default';
+    favOnly.checked = false;
+    state.sort = 'default';
+    filterMaterials();
+});
+
+// ---------- 初始化 ----------
+renderStatCards();
+updateCompareBar();
+filterMaterials();
+</script>
+</body>
+</html>
